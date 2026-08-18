@@ -24,7 +24,18 @@ func Seed() []Rec {
 }
 
 func AfterWrite(getMin func() (string, error), setMin func(string) error, body string) error {
-	return nil
+	eu, _, err := parse(body)
+	if err != nil {
+		return err
+	}
+	cur, err := getMin()
+	if err == nil && strings.TrimSpace(cur) != "" {
+		last, conv := strconv.ParseFloat(strings.TrimSpace(cur), 64)
+		if conv == nil && eu+1e-9 < last {
+			return fmt.Errorf("EU %v is below last committed %v", eu, last)
+		}
+	}
+	return setMin(strconv.FormatFloat(eu, 'f', -1, 64))
 }
 
 func Steps() []string { return []string{"deadband-check", "index-nodes", "export-items"} }
