@@ -2,6 +2,7 @@ package svc
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strings"
 
@@ -68,7 +69,15 @@ func (c *Catalog) Create(ctx context.Context, title, body string, tags []string,
 		return model.Record{}, fmt.Errorf("create: %w", errwrap.WrapDenied("policy"))
 	}
 	if err := policy.AfterWrite(
-		func() (string, error) { return c.Store.GetSetting(ctx, "rollback_min") },
+		func() (string, error) {
+			// A missing rollback_min means "no floor yet"; only genuine
+			// store failures surface as errors so AfterWrite can fail closed.
+			v, err := c.Store.GetSetting(ctx, "rollback_min")
+			if err != nil && err != sql.ErrNoRows {
+				return "", err
+			}
+			return v, nil
+		},
 		func(v string) error { return c.Store.SetSetting(ctx, "rollback_min", v) },
 		body,
 	); err != nil {

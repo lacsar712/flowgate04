@@ -23,8 +23,26 @@ func Seed() []Rec {
 	}
 }
 
+// AfterWrite guards the configured EU against "掉档" pollution of the trend.
+// It remembers the last committed EU in the rollback_min setting and rejects a
+// write whose EU regresses below it, so a lower engineering value can no longer
+// slip through after a successful one. On accept the floor advances to the new
+// EU (monotonic, never lowering), which also blocks gradual step-down drift.
 func AfterWrite(getMin func() (string, error), setMin func(string) error, body string) error {
-	return nil
+	eu, _, err := parse(body)
+	if err != nil {
+		return err
+	}
+	prev, err := getMin()
+	if err != nil {
+		return err
+	}
+	if prev != "" {
+		if last, perr := strconv.ParseFloat(prev, 64); perr == nil && eu < last {
+			return fmt.Errorf("eu %v regresses below last committed %v", eu, last)
+		}
+	}
+	return setMin(strconv.FormatFloat(eu, 'f', -1, 64))
 }
 
 func Steps() []string { return []string{"deadband-check", "index-nodes", "export-items"} }
